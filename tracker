@@ -1,0 +1,223 @@
+import json
+import os
+from datetime import datetime
+
+
+DATA_FILE = "transactions.json"
+
+
+def load_data(filepath=DATA_FILE):
+    """
+    Load transactions from a JSON file.
+    Returns an empty list if the file doesn't exist or contains invalid JSON.
+    """
+    if not os.path.exists(filepath):
+        return []
+    try:
+        with open(filepath, "r", encoding="utf-8") as file:
+            return json.load(file)
+    except (json.JSONDecodeError, IOError):
+        print("Warning: Could not read data file. Starting with an empty transaction list.")
+        return []
+
+
+def save_data(transactions, filepath=DATA_FILE):
+    """Save the list of transactions to a JSON file."""
+    try:
+        with open(filepath, "w", encoding="utf-8") as file:
+            json.dump(transactions, file, indent=4)
+    except IOError as e:
+        print(f"Error saving data: {e}")
+
+
+def get_non_empty_input(prompt):
+    """Helper to ensure required input is not left blank."""
+    while True:
+        value = input(prompt).strip()
+        if value:
+            return value
+        print("Error: This field cannot be left blank. Please try again.")
+
+
+def get_valid_type():
+    """Prompt user until a valid transaction type ('income' or 'expense') is entered."""
+    while True:
+        t_type = get_non_empty_input("Type (income/expense): ").lower()
+        if t_type in ["income", "expense"]:
+            return t_type
+        print("Error: Invalid type. Must be either 'income' or 'expense'.")
+
+
+def get_valid_amount():
+    """Prompt user until a valid positive numeric amount is entered."""
+    while True:
+        amount_str = get_non_empty_input("Amount: ")
+        try:
+            amount = float(amount_str)
+            if amount <= 0:
+                print("Error: Amount must be greater than 0.")
+                continue
+            return round(amount, 2)
+        except ValueError:
+            print("Error: Invalid amount. Please enter a valid numeric value.")
+
+
+def get_valid_date():
+    """
+    Prompt user for a date in YYYY-MM-DD format.
+    Defaults to today's date if left blank.
+    """
+    today_str = datetime.today().strftime("%Y-%m-%d")
+    while True:
+        date_str = input(f"Date (YYYY-MM-DD) [today]: ").strip()
+        if not date_str:
+            return today_str
+        try:
+            # Validate format
+            datetime.strptime(date_str, "%Y-%m-%d")
+            return date_str
+        except ValueError:
+            print("Error: Invalid date format. Please use YYYY-MM-DD.")
+
+
+def add_transaction(transactions):
+    """Collects transaction details from user, appends it, and saves to file."""
+    t_type = get_valid_type()
+    amount = get_valid_amount()
+    category = get_non_empty_input("Category: ").lower()
+    date = get_valid_date()
+    note = input("Note: ").strip()
+
+    transaction = {
+        "type": t_type,
+        "amount": amount,
+        "category": category,
+        "date": date,
+        "note": note
+    }
+
+    transactions.append(transaction)
+    save_data(transactions)
+    print("Transaction added and saved.\n")
+
+
+def calculate_summary(transactions):
+    """Calculates total income, total expense, and net balance."""
+    total_income = sum(t["amount"] for t in transactions if t["type"] == "income")
+    total_expenses = sum(t["amount"] for t in transactions if t["type"] == "expense")
+    net_balance = total_income - total_expenses
+    return total_income, total_expenses, net_balance
+
+
+def view_summary(transactions):
+    """Displays total income, expenses, and current net balance."""
+    total_income, total_expenses, net_balance = calculate_summary(transactions)
+    
+    print("\n--- Summary ---")
+    print(f"Total Income:   ₹{total_income:,.2f}")
+    print(f"Total Expenses: ₹{total_expenses:,.2f}")
+    if net_balance < 0:
+        print(f"Net Balance:    -₹{abs(net_balance):,.2f}")
+    else:
+        print(f"Net Balance:    ₹{net_balance:,.2f}")
+    print("---------------\n")
+
+
+def view_by_category(transactions):
+    """Displays income and expense breakdown grouped by category."""
+    if not transactions:
+        print("\nNo transactions recorded yet.\n")
+        return
+
+    income_by_cat = {}
+    expense_by_cat = {}
+
+    for t in transactions:
+        cat = t["category"].capitalize()
+        if t["type"] == "income":
+            income_by_cat[cat] = income_by_cat.get(cat, 0.0) + t["amount"]
+        else:
+            expense_by_cat[cat] = expense_by_cat.get(cat, 0.0) + t["amount"]
+
+    print("\n--- Breakdown by Category ---")
+    print("\n[Income]")
+    if income_by_cat:
+        for cat, total in sorted(income_by_cat.items()):
+            print(f"  - {cat}: ₹{total:,.2f}")
+    else:
+        print("  None")
+
+    print("\n[Expenses]")
+    if expense_by_cat:
+        for cat, total in sorted(expense_by_cat.items()):
+            print(f"  - {cat}: ₹{total:,.2f}")
+    else:
+        print("  None")
+    print("-----------------------------\n")
+
+
+def display_transaction_list(transactions):
+    """Prints indexed transactions for selection."""
+    print("\n--- Transaction List ---")
+    for idx, t in enumerate(transactions, 1):
+        note_str = f" | Note: {t['note']}" if t['note'] else ""
+        print(f"{idx}. [{t['date']}] {t['type'].upper()} - ₹{t['amount']:.2f} ({t['category'].capitalize()}){note_str}")
+    print("------------------------")
+
+
+def delete_transaction(transactions):
+    """Allows user to select and delete an existing transaction."""
+    if not transactions:
+        print("\nNo transactions to delete.\n")
+        return
+
+    display_transaction_list(transactions)
+    while True:
+        choice = input("Enter transaction number to delete (or 0 to cancel): ").strip()
+        try:
+            idx = int(choice)
+            if idx == 0:
+                print("Deletion cancelled.\n")
+                return
+            if 1 <= idx <= len(transactions):
+                removed = transactions.pop(idx - 1)
+                save_data(transactions)
+                print(f"Deleted transaction: {removed['type'].capitalize()} ₹{removed['amount']:.2f} ({removed['category']}).\n")
+                return
+            else:
+                print(f"Error: Please enter a number between 1 and {len(transactions)}.")
+        except ValueError:
+            print("Error: Invalid input. Please enter a valid number.")
+
+
+def main():
+    """Main loop for the CLI menu."""
+    transactions = load_data()
+    print("Welcome to Budget Tracker!")
+
+    while True:
+        print("1. Add transaction")
+        print("2. View summary")
+        print("3. View by category")
+        print("4. Delete transaction")
+        print("5. Exit")
+
+        choice = input("> ").strip()
+
+        if choice == "1":
+            add_transaction(transactions)
+        elif choice == "2":
+            view_summary(transactions)
+        elif choice == "3":
+            view_by_category(transactions)
+        elif choice == "4":
+            delete_transaction(transactions)
+        elif choice == "5":
+            print("Goodbye!")
+            break
+        else:
+            print("Error: Invalid choice. Please enter a number from 1 to 5.\n")
+
+
+if __name__ == "__main__":
+    main()
