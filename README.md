@@ -10,4 +10,4 @@ A lightweight, command-line budget tracker built in Python 3 to record income an
 2. Clone or download the repository.
 3. Open a terminal in the project directory and run:
    ```bash
-   python budget.py
+   python tracker.py
